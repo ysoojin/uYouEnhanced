@@ -157,7 +157,27 @@ jobs:
       - name: Prepare YouTube iPA
         id: prepare_youtube
         run: |
-          wget "$YOUTUBE_URL" --quiet -O main/YouTube.ipa
+          set -euo pipefail
+          # Dropbox sharing links default to a preview page (dl=0).
+          if [[ "$YOUTUBE_URL" == https://www.dropbox.com/* || "$YOUTUBE_URL" == https://dropbox.com/* ]]; then
+            if [[ "$YOUTUBE_URL" == *"dl=0"* ]]; then
+              YOUTUBE_URL="${YOUTUBE_URL//dl=0/dl=1}"
+            elif [[ "$YOUTUBE_URL" != *"dl=1"* ]]; then
+              if [[ "$YOUTUBE_URL" == *\?* ]]; then
+                YOUTUBE_URL="${YOUTUBE_URL}&dl=1"
+              else
+                YOUTUBE_URL="${YOUTUBE_URL}?dl=1"
+              fi
+            fi
+          fi
+
+          curl --fail --location --retry 3 --retry-delay 5 \
+            --connect-timeout 30 --max-time 600 --silent --show-error \
+            --output main/YouTube.ipa "$YOUTUBE_URL"
+          if ! unzip -tq main/YouTube.ipa >/dev/null; then
+            echo "::error::The downloaded file is not a valid IPA/ZIP archive. Check your Dropbox direct-download URL and permissions."
+            exit 1
+          fi
           cd main
           mv YouTube.ipa YouTube.zip
           unzip -q YouTube.zip
